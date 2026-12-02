@@ -1,0 +1,6 @@
+{
+	"$schema": "https://unpkg.com/knip@5/schema.json",
+	"entry": ["src/main.ts", "src/types/openapi.d.ts"],
+	"project": ["src/**/*.{ts,vue}"],
+	"ignoreDependencies": ["openapi-typescript"]
+}
