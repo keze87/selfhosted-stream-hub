@@ -1,0 +1,125 @@
+@import 'tailwindcss';
+
+@keyframes fadeIn {
+	from {
+		opacity: 0;
+		transform: translateY(-6px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.animate-fadeIn {
+	animation: fadeIn 0.2s ease-out forwards;
+}
+
+/* Custom scrollbars matching Carpincho palette */
+::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+
+::-webkit-scrollbar-track {
+	background: #1c1917;
+}
+
+::-webkit-scrollbar-thumb {
+	background: #44403c;
+	border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background: #d97706;
+}
+
+@property --fade-start {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --fade-end {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+.shorts-shelf-track {
+	overscroll-behavior-x: contain;
+	scroll-snap-type: x proximity;
+	scroll-padding-inline: 2.5rem;
+	touch-action: manipulation;
+	scrollbar-width: none;
+	--fade-size: 2.5rem;
+	--fade-dir: right;
+	--fade-start-pos: 0;
+	--fade-end-pos: 100%;
+	mask:
+		linear-gradient(black, black) no-clip subtract,
+		linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 / var(--fade-start) 100%
+			no-repeat no-clip,
+		linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end) 100% no-repeat
+			no-clip;
+	transition:
+		--fade-start 0.2s,
+		--fade-end 0.2s;
+}
+
+.shorts-shelf-track::-webkit-scrollbar {
+	display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.shorts-shelf-track {
+		scroll-behavior: smooth;
+	}
+}
+
+.shorts-shelf-track.more-start {
+	--fade-start: var(--fade-size);
+}
+
+.shorts-shelf-track.more-end {
+	--fade-end: var(--fade-size);
+}
+
+/* Transiciones fluidas para la grilla de enlaces (respetando prefers-reduced-motion) */
+.links-grid-enter-active,
+.links-grid-leave-active {
+	transition: opacity 0.22s ease;
+}
+
+.links-grid-enter-from,
+.links-grid-leave-to {
+	opacity: 0;
+}
+
+.links-grid-leave-active {
+	position: absolute;
+	pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.links-grid-move {
+		transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.links-grid-enter-active,
+	.links-grid-leave-active {
+		transition:
+			opacity 0.24s ease-out,
+			transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.links-grid-enter-from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.97);
+	}
+
+	.links-grid-leave-to {
+		opacity: 0;
+		transform: scale(0.94);
+	}
+}
