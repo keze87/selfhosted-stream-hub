@@ -81,8 +81,9 @@ def test_init_db_does_not_trigger_backup(tmp_path, monkeypatch):
 
 
 def test_links_health_endpoint(tmp_path, monkeypatch):
-	import main as links_main
 	from fastapi.testclient import TestClient
+
+	import main as links_main
 
 	test_db = tmp_path / "links.db"
 	monkeypatch.setattr(links_db, "DB_FILE", test_db)
@@ -103,8 +104,9 @@ def test_links_health_endpoint(tmp_path, monkeypatch):
 
 
 def test_links_image_caching_and_304(tmp_path, monkeypatch):
-	import main as links_main
 	from fastapi.testclient import TestClient
+
+	import main as links_main
 
 	test_db = tmp_path / "links_img.db"
 	monkeypatch.setattr(links_db, "DB_FILE", test_db)
@@ -360,8 +362,9 @@ def test_autofetch_handles_missing_git_repo(tmp_path, monkeypatch):
 
 
 def test_links_backup_api_endpoints(tmp_path, monkeypatch):
-	import main as links_main
 	from fastapi.testclient import TestClient
+
+	import main as links_main
 
 	test_db = tmp_path / "links_api.db"
 	monkeypatch.setattr(links_db, "DB_FILE", test_db)
@@ -404,8 +407,9 @@ def test_save_progress_reset(tmp_path, monkeypatch):
 
 
 def test_api_progress_reset(tmp_path, monkeypatch):
-	import main as links_main
 	from fastapi.testclient import TestClient
+
+	import main as links_main
 
 	test_db = tmp_path / "links_api_prog.db"
 	monkeypatch.setattr(links_db, "DB_FILE", test_db)
@@ -494,6 +498,7 @@ def test_links_db_description_field(tmp_path, monkeypatch):
 
 def test_get_url_metadata_extracts_youtube_description(monkeypatch):
 	import httpx
+
 	import main as links_main
 
 	mock_html = """
