@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Los Links del Carpincho
+GenericName=Bookmarks & M3U Manager
+Comment=Gestor de enlaces, transmisiones y listas M3U con servidor local
+Exec=links %F
+Icon=links
+Terminal=true
+Categories=Network;AudioVideo;
+Keywords=links;m3u;iptv;carpincho;
+StartupWMClass=links

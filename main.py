@@ -827,7 +827,7 @@ async def serve_static_root(filename: str):
 
 def main():
 	print(f"🦫 ¡Arrancando el servidor de Los Links del Carpincho en http://{HOST}:{PORT}! Joyita.")
-	uvicorn.run("main:app", host=HOST, port=PORT, reload=False)
+	uvicorn.run(app, host=HOST, port=PORT, reload=False)
 
 
 if __name__ == "__main__":

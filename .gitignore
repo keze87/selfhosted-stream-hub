@@ -12,3 +12,6 @@ test-results/
 playwright-report/
 .env
 links.json
+build/
+dist_bin/
+release/
