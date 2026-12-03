@@ -561,7 +561,7 @@
 								Algunos videos con restricción de edad pueden requerir que inicies sesión en YouTube en
 								este navegador.
 							</p>
-							<p v-if="originContext.suggestedLocalUrl && !originContext.isRogLocal" class="mt-1">
+							<p v-if="originContext.suggestedLocalUrl && !originContext.isMdnsLocal" class="mt-1">
 								<a
 									:href="originContext.suggestedLocalUrl"
 									class="font-semibold text-amber-400 underline hover:text-amber-300"

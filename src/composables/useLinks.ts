@@ -56,7 +56,7 @@ export function useLinks() {
 				isFileProtocol: false,
 				hostname: 'localhost',
 				isLocalhost: true,
-				isRogLocal: false,
+				isMdnsLocal: false,
 				isLocalDomain: true,
 				isSecure: false,
 				isSecureContext: false,
@@ -75,9 +75,9 @@ export function useLinks() {
 		const isFileProtocol = protocol === 'file:';
 		const hostname = window.location.hostname || 'localhost';
 		const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
-		const isRogLocal = hostname.endsWith('.local');
+		const isMdnsLocal = hostname.endsWith('.local');
 		const isLocalDomain =
-			isLocalhost || isRogLocal || hostname.startsWith('192.168.') || hostname.startsWith('10.');
+			isLocalhost || isMdnsLocal || hostname.startsWith('192.168.') || hostname.startsWith('10.');
 		const isSecure = Boolean(window.isSecureContext);
 		const hasClipboard = Boolean(
 			isSecure && navigator.clipboard && (navigator.clipboard.readText || navigator.clipboard.read)
@@ -93,7 +93,7 @@ export function useLinks() {
 			isFileProtocol,
 			hostname,
 			isLocalhost,
-			isRogLocal,
+			isMdnsLocal,
 			isLocalDomain,
 			isSecure,
 			isSecureContext: isSecure,
