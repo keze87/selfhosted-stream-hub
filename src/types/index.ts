@@ -88,7 +88,7 @@ export interface OriginContext {
 	isFileProtocol?: boolean;
 	hostname: string;
 	isLocalhost: boolean;
-	isRogLocal?: boolean;
+	isMdnsLocal?: boolean;
 	isLocalDomain?: boolean;
 	isSecure: boolean;
 	isSecureContext?: boolean;

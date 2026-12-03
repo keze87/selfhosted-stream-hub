@@ -22,7 +22,7 @@ Servicio web liviano y autoalojado para centralizar enlaces de streaming, canale
 
 ```bash
 # 1. Instalar dependencias del backend
-pip install fastapi uvicorn httpx beautifulsoup4 pydantic
+pip install -r requirements.txt
 
 # 2. Compilar el frontend
 npm install
@@ -48,6 +48,7 @@ npm run dev
     - `CARPINCHO_CONFIG_DIR`: carpeta de configuración (útil en Docker).
     - `CARPINCHO_DATA_DIR`: carpeta de datos/SQLite (útil en Docker).
     - `LINKS_DB_PATH`: ruta explícita al archivo `.db`.
+    - `LINKS_AUTOFETCH`: desactivado por defecto (`false`). Si se habilita (`true`/`1`), intenta restaurar backups desde un repositorio Git en `CARPINCHO_DATA_DIR` mediante un módulo externo opcional (`carpincho_backup`, no incluido en este repositorio).
 
 ## 🧪 Pruebas y calidad
 
