@@ -5,9 +5,10 @@ from unittest.mock import patch
 # Ensure repository root is in sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import pytest
+
 import db as links_db
 import main as links_main
-import pytest
 
 
 def test_links_db_has_module_docstring():

@@ -19,3 +19,19 @@ dev = [
 	"pytest>=8.0.0",
 	"ruff>=0.6.0",
 ]
+
+[tool.ruff]
+line-length = 120
+indent-width = 4
+exclude = [
+	".git",
+	"dist",
+	"node_modules",
+	".pytest_cache",
+	".ruff_cache",
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "tab"
+
