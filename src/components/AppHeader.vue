@@ -153,10 +153,10 @@
 		</div>
 
 		<!-- Fila inferior: Buscador, Filtro, Orden, Columnas, Autoplay y Acciones de Pegado -->
-		<div class="flex w-full flex-wrap items-center justify-between gap-3">
-			<div class="flex w-full flex-1 flex-wrap items-center gap-3 md:w-auto">
+		<div class="flex w-full flex-wrap items-center justify-between gap-2.5">
+			<div class="flex w-full flex-1 flex-wrap items-center gap-2.5 md:w-auto">
 				<!-- Buscador con estilo Dr@gón -->
-				<div class="relative min-w-[220px] flex-1 sm:w-72 sm:flex-initial">
+				<div class="relative min-w-[200px] flex-1 sm:w-60 sm:flex-initial xl:w-72">
 					<input
 						v-model="searchQuery"
 						type="text"
@@ -253,14 +253,17 @@
 						class="w-18 cursor-pointer accent-amber-500"
 					/>
 				</div>
+			</div>
 
+			<!-- Botones de Acción: Autoplay, Pegar y Añadir Enlaces -->
+			<div class="flex flex-wrap items-center gap-2">
 				<!-- Botón Autoplay Continuo -->
 				<button
 					type="button"
 					:title="autoplayNext ? 'Reproducción continua activada' : 'Reproducción continua desactivada'"
 					:aria-label="autoplayNext ? 'Desactivar reproducción continua' : 'Activar reproducción continua'"
 					:aria-pressed="autoplayNext"
-					class="flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-all select-none"
+					class="flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all select-none"
 					:class="
 						autoplayNext
 							? 'border-amber-500/50 bg-amber-600/90 text-white shadow-sm hover:bg-amber-500'
@@ -284,10 +287,7 @@
 					</svg>
 					<span class="hidden sm:inline">Autoplay</span>
 				</button>
-			</div>
 
-			<!-- Botones de Acción: Pegar y Añadir Enlaces -->
-			<div class="flex items-center gap-2">
 				<button
 					type="button"
 					:disabled="isPasting"
