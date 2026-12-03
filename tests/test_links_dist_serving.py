@@ -96,8 +96,14 @@ def test_static_serving_allowlist_blocks_sensitive_files_and_path_traversal(clie
 		assert client.get("/%2e%2e/secret.txt").status_code == 404
 
 
-def test_health_endpoint_includes_last_modified(client):
+def test_health_endpoint_includes_last_modified(client, tmp_path, monkeypatch):
 	"""Verifica que /api/health exponga count y last_modified para sincronización entre dispositivos."""
+	import db as links_db
+
+	test_db = tmp_path / "links_health.db"
+	monkeypatch.setattr(links_db, "DB_FILE", test_db)
+	links_db.init_db()
+
 	res = client.get("/api/health")
 	assert res.status_code == 200
 	data = res.json()
