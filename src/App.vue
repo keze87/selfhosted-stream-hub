@@ -28,6 +28,7 @@
 		newLinksText,
 		addFeedback,
 		addFeedbackSuccess,
+		addReport,
 		isPasting,
 		isSubmitting,
 		isSyncing,
@@ -587,6 +588,7 @@
 					:is-submitting="isSubmitting"
 					:feedback="addFeedback"
 					:feedback-success="addFeedbackSuccess"
+					:report="addReport"
 					@close="showAddPanel = false"
 					@submit="submitManualLinks"
 				/>

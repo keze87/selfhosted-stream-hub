@@ -4,6 +4,7 @@
 -->
 <script setup lang="ts">
 	import { ref, watch, nextTick } from 'vue';
+	import type { AddLinksReport } from '../types';
 
 	const text = defineModel<string>({ required: true });
 
@@ -12,6 +13,7 @@
 		isSubmitting: boolean;
 		feedback: string;
 		feedbackSuccess: boolean;
+		report?: AddLinksReport;
 	}>();
 
 	const emit = defineEmits<{
@@ -69,6 +71,46 @@
 				@keydown.ctrl.enter.prevent="emit('submit')"
 				@keydown.meta.enter.prevent="emit('submit')"
 			></textarea>
+
+			<div
+				v-if="report && (report.created.length > 0 || report.updated.length > 0 || report.failed.length > 0)"
+				class="mt-3 space-y-2 rounded-lg border border-stone-700/80 bg-stone-900/80 p-3 text-xs"
+			>
+				<div v-if="report.created.length > 0" class="space-y-1">
+					<p class="font-bold text-emerald-400">Agregados ({{ report.created.length }})</p>
+					<ul class="space-y-0.5 pl-3 text-stone-300">
+						<li v-for="item in report.created" :key="`created-${item.id}-${item.url}`" class="break-all">
+							<span class="font-medium text-white">{{ item.title || item.url }}</span>
+							<span v-if="item.title && item.title !== item.url" class="text-stone-500">
+								— {{ item.url }}
+							</span>
+							<span v-if="item.enrichmentWarning" class="block text-[11px] text-amber-400">
+								Aviso de metadatos: {{ item.enrichmentWarning }}
+							</span>
+						</li>
+					</ul>
+				</div>
+
+				<div v-if="report.updated.length > 0" class="space-y-1">
+					<p class="font-bold text-amber-400">Actualizados ({{ report.updated.length }})</p>
+					<ul class="space-y-0.5 pl-3 text-stone-300">
+						<li v-for="item in report.updated" :key="`updated-${item.id}-${item.url}`" class="break-all">
+							<span class="font-medium text-white">{{ item.title || item.url }}</span>
+							<span class="text-amber-300/90">— {{ item.changes.join(', ') }}</span>
+						</li>
+					</ul>
+				</div>
+
+				<div v-if="report.failed.length > 0" class="space-y-1">
+					<p class="font-bold text-rose-400">Fallidos ({{ report.failed.length }})</p>
+					<ul class="space-y-0.5 pl-3 text-rose-200">
+						<li v-for="(fail, idx) in report.failed" :key="`failed-${idx}-${fail.url}`" class="break-all">
+							<span class="font-mono text-rose-300">{{ fail.url }}</span>
+							<span class="text-rose-200/90">— {{ fail.reason }}</span>
+						</li>
+					</ul>
+				</div>
+			</div>
 
 			<div class="mt-3 flex flex-wrap items-center justify-between gap-2">
 				<div

@@ -103,5 +103,28 @@ export interface OriginContext {
 }
 
 export type SortOrder = 'recent' | 'oldest' | 'published' | 'line' | 'channel' | 'title';
+
+export interface AddLinksReportItem {
+	id: number;
+	url: string;
+	title: string;
+	enrichmentWarning?: string;
+}
+
+export interface AddLinksUpdatedItem extends AddLinksReportItem {
+	changes: string[];
+	reactivated?: boolean;
+}
+
+export interface AddLinksFailedItem {
+	url: string;
+	reason: string;
+}
+
+export interface AddLinksReport {
+	created: AddLinksReportItem[];
+	updated: AddLinksUpdatedItem[];
+	failed: AddLinksFailedItem[];
+}
 export type FilterOrigin = 'all' | 'youtube' | 'video' | 'shorts' | 'playlist' | 'other' | 'hidden';
 export type ContentFilter = FilterOrigin;

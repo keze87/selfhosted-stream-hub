@@ -29,9 +29,9 @@
 							? 'border-sky-500/60 bg-sky-950/90 text-sky-200'
 							: 'border-amber-500/60 bg-amber-900/90 text-amber-200'
 			"
-			class="fixed top-4 right-4 z-50 flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium shadow-2xl backdrop-blur-md select-none"
+			class="fixed top-4 right-4 z-50 flex max-w-md items-start gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium shadow-2xl backdrop-blur-md select-none"
 		>
-			<span>{{ message }}</span>
+			<span class="leading-snug whitespace-pre-line">{{ message }}</span>
 		</div>
 	</transition>
 </template>

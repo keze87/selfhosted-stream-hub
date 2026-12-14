@@ -187,6 +187,83 @@ def parse_timestamp_to_seconds(raw: Any) -> int:
 	return total if matched else 0
 
 
+def validate_input_url(raw_url: str) -> tuple[str, str | None]:
+	"""Valida y normaliza una URL entrante devolviendo (url_normalizada, motivo_error)."""
+	raw = raw_url.strip()
+	if not raw:
+		return "", "La URL está vacía"
+	if any(ch.isspace() for ch in raw):
+		return "", "La URL contiene espacios en blanco"
+
+	scheme_match = re.match(r"^([a-zA-Z][a-zA-Z\d+\-.]*):", raw)
+	if scheme_match and "://" not in raw:
+		scheme_name = scheme_match.group(1).lower()
+		# Distinguir esquemas sin barras (mailto:, javascript:, data:) de host:puerto
+		if scheme_name in {"javascript", "data", "vbscript", "file", "mailto", "tel"}:
+			return "", f"Protocolo no soportado ({scheme_name}); solo se admiten HTTP y HTTPS"
+
+	url = normalize_input_url(raw)
+	try:
+		parsed = urlparse(url)
+		_ = parsed.port
+	except ValueError:
+		return "", "La URL tiene un puerto o formato inválido"
+
+	scheme = (parsed.scheme or "").lower()
+	if scheme not in {"http", "https"}:
+		return "", f"Protocolo no soportado ({scheme or 'desconocido'}); solo se admiten HTTP y HTTPS"
+
+	host = (parsed.hostname or "").strip()
+	if not host:
+		return "", "La URL no tiene un dominio o host válido"
+
+	if "." not in host and host.lower() != "localhost" and ":" not in host:
+		return "", f"Dominio inválido ('{host}'): falta extensión (ej. .com)"
+
+	return url, None
+
+
+def _format_seconds_label(seconds: int) -> str:
+	"""Formatea segundos como m:ss o h:mm:ss para describir cambios de timestamp."""
+	sec = max(0, int(seconds))
+	hours, rem = divmod(sec, 3600)
+	mins, secs = divmod(rem, 60)
+	if hours > 0:
+		return f"{hours}:{mins:02d}:{secs:02d}"
+	return f"{mins}:{secs:02d}"
+
+
+def describe_link_changes(
+	before: dict[str, Any],
+	after: dict[str, Any],
+	was_reactivated: bool = False,
+) -> list[str]:
+	"""Compara dos snapshots de un enlace y enumera explícitamente qué campos cambiaron."""
+	changes: list[str] = []
+	if was_reactivated:
+		changes.append("reactivado desde papelera")
+
+	old_ts = int(before.get("timestamp_sec") or 0)
+	new_ts = int(after.get("timestamp_sec") or 0)
+	if old_ts != new_ts:
+		changes.append(f"timestamp ({_format_seconds_label(old_ts)} → {_format_seconds_label(new_ts)})")
+
+	if (before.get("title") or "") != (after.get("title") or ""):
+		changes.append("título")
+	if (before.get("author") or "") != (after.get("author") or ""):
+		changes.append("autor")
+	if (before.get("thumbnail_url") or "") != (after.get("thumbnail_url") or ""):
+		changes.append("carátula")
+	if (before.get("description") or "") != (after.get("description") or ""):
+		changes.append("descripción")
+	if (before.get("published_at") or "") != (after.get("published_at") or ""):
+		changes.append("fecha de publicación")
+	if bool(before.get("is_short")) != bool(after.get("is_short")):
+		changes.append("tipo (Short)")
+
+	return changes or ["ya existía sin cambios"]
+
+
 def normalize_input_url(raw_url: str) -> str:
 	"""Asegura el formato estándar de URL con protocolo y limpia parámetros de rastreo."""
 	url = raw_url.strip()
@@ -717,7 +794,7 @@ def get_deleted_links() -> list[dict[str, Any]]:
 		return [format_link_record(row) for row in rows]
 
 
-def add_link_record(
+def add_link_record_detailed(
 	url_raw: str,
 	title: str | None = None,
 	author: str | None = None,
@@ -725,11 +802,14 @@ def add_link_record(
 	thumbnail_url: str | None = None,
 	description: str | None = None,
 	published_at: str | None = None,
-) -> dict[str, Any] | None:
-	"""Add a new link into the database or update/reactivate timestamp and metadata if already present."""
-	url = normalize_input_url(url_raw)
-	if not url:
-		return None
+) -> tuple[dict[str, Any] | None, str, list[str], str | None]:
+	"""Agrega, actualiza o reactiva un enlace devolviendo (registro, estado, cambios, error).
+
+	Estados posibles: 'created', 'updated', 'reactivated' o 'failed'.
+	"""
+	url, validation_error = validate_input_url(url_raw)
+	if validation_error or not url:
+		return None, "failed", [], validation_error or "URL inválida"
 
 	yt = parse_youtube_info(url)
 	final_thumb = thumbnail_url or yt.get("thumbnail_url")
@@ -748,7 +828,8 @@ def add_link_record(
 		if is_yt and yt_id and not is_pl:
 			cursor.execute(
 				"""
-				SELECT id, url, title, author, author_url, thumbnail_url, timestamp_sec, position, deleted_at
+				SELECT id, url, title, author, author_url, thumbnail_url, description,
+				       published_at, is_short, timestamp_sec, position, deleted_at
 				FROM links
 				WHERE youtube_id = ? AND is_playlist = 0
 				ORDER BY (deleted_at IS NOT NULL) ASC, id ASC
@@ -761,7 +842,8 @@ def add_link_record(
 		if not existing:
 			cursor.execute(
 				"""
-				SELECT id, url, title, author, author_url, thumbnail_url, timestamp_sec, position, deleted_at
+				SELECT id, url, title, author, author_url, thumbnail_url, description,
+				       published_at, is_short, timestamp_sec, position, deleted_at
 				FROM links
 				WHERE url = ?
 				LIMIT 1
@@ -771,6 +853,7 @@ def add_link_record(
 			existing = cursor.fetchone()
 
 		if existing:
+			before_snapshot = dict(existing)
 			existing_id = existing["id"]
 			is_reactivating = existing["deleted_at"] is not None
 			new_ts = ts_sec if ts_sec > 0 else (existing["timestamp_sec"] or 0)
@@ -823,7 +906,11 @@ def add_link_record(
 			)
 			row = cursor.fetchone()
 			touch_db_modified(cursor)
-			return format_link_record(row)
+			after_record = format_link_record(row)
+			assert after_record is not None
+			status = "reactivated" if is_reactivating else "updated"
+			changes = describe_link_changes(before_snapshot, after_record, was_reactivated=is_reactivating)
+			return after_record, status, changes, None
 
 		# Ubicar el enlace nuevo arriba de todo entre los activos
 		cursor.execute("SELECT MIN(position) as min_pos FROM links WHERE deleted_at IS NULL")
@@ -870,7 +957,29 @@ def add_link_record(
 		)
 		inserted = cursor.fetchone()
 		touch_db_modified(cursor)
-		return format_link_record(inserted)
+		return format_link_record(inserted), "created", [], None
+
+
+def add_link_record(
+	url_raw: str,
+	title: str | None = None,
+	author: str | None = None,
+	author_url: str | None = None,
+	thumbnail_url: str | None = None,
+	description: str | None = None,
+	published_at: str | None = None,
+) -> dict[str, Any] | None:
+	"""Add a new link into the database or update/reactivate timestamp and metadata if already present."""
+	record, _status, _changes, _err = add_link_record_detailed(
+		url_raw=url_raw,
+		title=title,
+		author=author,
+		author_url=author_url,
+		thumbnail_url=thumbnail_url,
+		description=description,
+		published_at=published_at,
+	)
+	return record
 
 
 def get_link_by_id(link_id: int, include_deleted: bool = False) -> dict[str, Any] | None:

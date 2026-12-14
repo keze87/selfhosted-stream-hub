@@ -34,7 +34,7 @@ import httpx
 import uvicorn
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -591,36 +591,101 @@ async def create_link(payload: AddLinkPayload):
 		raise HTTPException(status_code=400, detail="No URLs provided")
 
 	added_items = []
+	created_items = []
+	updated_items = []
+	failed_items = []
+
 	for raw_u in urls_to_add:
 		line = raw_u.strip()
 		if not line:
 			continue
-		item = db.add_link_record(
-			url_raw=line,
-			title=payload.title,
-			author=payload.author,
-			author_url=payload.author_url,
-			thumbnail_url=payload.thumbnail_url,
-			description=payload.description,
-			published_at=payload.published_at,
-		)
-		if item:
-			if os.getenv("LINKS_DISABLE_EXTERNAL_FETCH") == "1":
-				added_items.append(item)
-			else:
-				# Enrich metadata and image BLOB immediately
-				try:
-					await enrich_link_metadata_and_image(item["id"], item["url"], item.get("thumbnail_url"))
-					enriched = db.get_link_by_id(item["id"])
-					added_items.append(enriched or item)
-				except Exception as e:  # noqa: BLE001
-					print(f"⚠️ Ojo al piojo: error enriqueciendo nuevo enlace {item['id']}: {e}")
-					added_items.append(item)
+		try:
+			item, status, changes, err_reason = db.add_link_record_detailed(
+				url_raw=line,
+				title=payload.title,
+				author=payload.author,
+				author_url=payload.author_url,
+				thumbnail_url=payload.thumbnail_url,
+				description=payload.description,
+				published_at=payload.published_at,
+			)
+		except Exception as err:  # noqa: BLE001
+			failed_items.append({"url": line, "reason": f"Error al guardar en base de datos: {err}"})
+			continue
+
+		if status == "failed" or not item:
+			failed_items.append({"url": line, "reason": err_reason or "URL inválida"})
+			continue
+
+		before_enrich = dict(item)
+		final_item = item
+		enrichment_warning = None
+
+		if os.getenv("LINKS_DISABLE_EXTERNAL_FETCH") != "1":
+			# Enriquecer metadatos y carátula inmediatamente
+			try:
+				await enrich_link_metadata_and_image(item["id"], item["url"], item.get("thumbnail_url"))
+				enriched = db.get_link_by_id(item["id"])
+				if enriched:
+					final_item = enriched
+			except Exception as e:  # noqa: BLE001
+				enrichment_warning = str(e)
+				print(f"⚠️ Ojo al piojo: error enriqueciendo nuevo enlace {item['id']}: {e}")
+
+		if status == "created":
+			enriched_item = dict(final_item)
+			if enrichment_warning:
+				enriched_item["enrichment_warning"] = enrichment_warning
+			added_items.append(enriched_item)
+			created_items.append(enriched_item)
+		else:
+			# Combinar cambios detectados en DB con posibles cambios traídos por el enriquecimiento
+			enrich_changes = db.describe_link_changes(before_enrich, final_item)
+			merged_changes = [c for c in changes if c != "ya existía sin cambios"]
+			for ec in enrich_changes:
+				if ec != "ya existía sin cambios" and ec not in merged_changes:
+					merged_changes.append(ec)
+			if not merged_changes:
+				merged_changes = ["ya existía sin cambios"]
+
+			updated_entry = {
+				**final_item,
+				"changes": merged_changes,
+				"reactivated": status == "reactivated",
+			}
+			if enrichment_warning:
+				updated_entry["enrichment_warning"] = enrichment_warning
+			added_items.append(updated_entry)
+			updated_items.append(updated_entry)
 
 	if not added_items:
-		raise HTTPException(status_code=400, detail="Invalid URLs or already exists")
+		detail_msg = (
+			"No se pudo procesar ningún enlace válido."
+			if not failed_items
+			else f"Fallaron {len(failed_items)} enlace(s): "
+			+ "; ".join(f"{f['url']} ({f['reason']})" for f in failed_items[:3])
+		)
+		return JSONResponse(
+			status_code=400,
+			content={
+				"success": False,
+				"detail": detail_msg,
+				"added": [],
+				"created": [],
+				"updated": [],
+				"failed": failed_items,
+				"count": 0,
+			},
+		)
 
-	return {"success": True, "added": added_items, "count": len(added_items)}
+	return {
+		"success": True,
+		"added": added_items,
+		"created": created_items,
+		"updated": updated_items,
+		"failed": failed_items,
+		"count": len(added_items),
+	}
 
 
 @api_router.patch("/links/{link_id}")

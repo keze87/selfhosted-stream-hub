@@ -11,6 +11,10 @@ import type {
 	OriginContext,
 	BackendStatus,
 	YTAuthStatus,
+	AddLinksReport,
+	AddLinksReportItem,
+	AddLinksUpdatedItem,
+	AddLinksFailedItem,
 } from '../types';
 import { API_BASE } from '../utils/api';
 import {
@@ -33,6 +37,7 @@ export function useLinks() {
 	const newLinksText = ref('');
 	const addFeedback = ref('');
 	const addFeedbackSuccess = ref(true);
+	const addReport = ref<AddLinksReport>({ created: [], updated: [], failed: [] });
 	const isPasting = ref(false);
 	const isSubmitting = ref(false);
 	const isLoading = ref(false);
@@ -129,13 +134,13 @@ export function useLinks() {
 	const toastMsg = ref('');
 	const toastType = ref<'success' | 'error' | 'warning' | 'info'>('success');
 	let toastTimer: ReturnType<typeof setTimeout> | null = null;
-	const showToast = (msg: string, type: 'success' | 'error' | 'warning' | 'info' = 'success') => {
+	const showToast = (msg: string, type: 'success' | 'error' | 'warning' | 'info' = 'success', durationMs = 3500) => {
 		toastMsg.value = msg;
 		toastType.value = type;
 		if (toastTimer) clearTimeout(toastTimer);
 		toastTimer = setTimeout(() => {
 			toastMsg.value = '';
-		}, 3500);
+		}, durationMs);
 	};
 
 	// URL Params & Persistence
@@ -1189,61 +1194,259 @@ export function useLinks() {
 		}
 	};
 
+	const explainInvalidLine = (line: string): string => {
+		const schemeMatch = line.match(/^([a-zA-Z][a-zA-Z\d+\-.]*):\/\//);
+		if (schemeMatch) {
+			const scheme = schemeMatch[1].toLowerCase();
+			if (scheme !== 'http' && scheme !== 'https') {
+				return `Protocolo no soportado (${scheme}); solo se admiten HTTP y HTTPS`;
+			}
+			return 'URL inválida (revisá el dominio o formato)';
+		}
+		if (/^(javascript|data|vbscript|file|mailto|tel):/i.test(line)) {
+			return 'Protocolo no soportado; solo se admiten HTTP y HTTPS';
+		}
+		if (/\s/.test(line)) {
+			return 'No se encontró ninguna URL válida en la línea';
+		}
+		if (!line.includes('.')) {
+			return `Dominio inválido ('${line}'): falta extensión (ej. .com)`;
+		}
+		return 'Formato de URL inválido';
+	};
+
+	const parseLinksInput = (
+		rawTextOrUrls: string | string[],
+		options: { allowBareDomains?: boolean; trackInvalidLines?: boolean } = {}
+	): { validUrls: string[]; localFailed: AddLinksFailedItem[] } => {
+		const allowBare = options.allowBareDomains ?? true;
+		const trackInvalid = options.trackInvalidLines ?? false;
+		const validSet = new Set<string>();
+		const localFailed: AddLinksFailedItem[] = [];
+
+		if (Array.isArray(rawTextOrUrls)) {
+			for (const raw of rawTextOrUrls) {
+				const trimmed = String(raw || '').trim();
+				if (!trimmed) continue;
+				const extracted = extractUrlsFromText(trimmed, { allowBareDomains: allowBare });
+				if (extracted.length > 0) {
+					extracted.forEach((u) => validSet.add(u));
+				} else if (trackInvalid) {
+					localFailed.push({ url: trimmed, reason: explainInvalidLine(trimmed) });
+				}
+			}
+			return { validUrls: Array.from(validSet), localFailed };
+		}
+
+		const lines = String(rawTextOrUrls || '')
+			.split(/\r?\n/)
+			.map((l) => l.trim())
+			.filter(Boolean);
+
+		for (const line of lines) {
+			const extracted = extractUrlsFromText(line, { allowBareDomains: allowBare });
+			if (extracted.length > 0) {
+				extracted.forEach((u) => validSet.add(u));
+			} else if (trackInvalid) {
+				localFailed.push({ url: line, reason: explainInvalidLine(line) });
+			}
+		}
+
+		return { validUrls: Array.from(validSet), localFailed };
+	};
+
+	const formatAddReportSummary = (report: AddLinksReport): string => {
+		const parts: string[] = [];
+		if (report.created.length > 0) {
+			const names = report.created.slice(0, 3).map((i) => i.title || i.url);
+			const extra = report.created.length > 3 ? ` y ${report.created.length - 3} más` : '';
+			parts.push(`Agregados (${report.created.length}): ${names.join(', ')}${extra}`);
+		}
+		if (report.updated.length > 0) {
+			const details = report.updated.slice(0, 3).map((i) => {
+				const label = i.title || i.url;
+				const ch = i.changes.length > 0 ? ` (${i.changes.join(', ')})` : '';
+				return `${label}${ch}`;
+			});
+			const extra = report.updated.length > 3 ? ` y ${report.updated.length - 3} más` : '';
+			parts.push(`Actualizados (${report.updated.length}): ${details.join(', ')}${extra}`);
+		}
+		if (report.failed.length > 0) {
+			const fails = report.failed.slice(0, 2).map((f) => `${f.url} (${f.reason})`);
+			const extra = report.failed.length > 2 ? ` y ${report.failed.length - 2} más` : '';
+			parts.push(`Fallidos (${report.failed.length}): ${fails.join('; ')}${extra}`);
+		}
+		return parts.join('\n');
+	};
+
+	interface SubmitLinksResult {
+		count: number;
+		created: AddLinksReportItem[];
+		updated: AddLinksUpdatedItem[];
+		failed: AddLinksFailedItem[];
+		serverError?: string;
+	}
+
 	const submitLinksToBackend = async (
 		rawTextOrUrls: string | string[],
-		options: { allowBareDomains?: boolean } = {}
-	): Promise<number> => {
-		const lines = Array.isArray(rawTextOrUrls)
-			? rawTextOrUrls.map((u) => normalizeInputUrl(u)).filter(Boolean)
-			: extractUrlsFromText(rawTextOrUrls, { allowBareDomains: options.allowBareDomains ?? true });
-		if (lines.length === 0) return 0;
+		options: { allowBareDomains?: boolean; trackInvalidLines?: boolean } = {}
+	): Promise<SubmitLinksResult> => {
+		const { validUrls, localFailed } = parseLinksInput(rawTextOrUrls, options);
+		if (validUrls.length === 0) {
+			return { count: 0, created: [], updated: [], failed: localFailed };
+		}
+
+		const created: AddLinksReportItem[] = [];
+		const updated: AddLinksUpdatedItem[] = [];
+		const failed: AddLinksFailedItem[] = [...localFailed];
 
 		try {
 			const res = await fetch(`${API_BASE}/links`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ urls: lines }),
+				body: JSON.stringify({ urls: validUrls }),
 			});
-			if (!res.ok) throw new Error('Error al enviar enlaces al servidor');
-			const data = await res.json();
-			const addedList = Array.isArray(data.added) ? data.added : Array.isArray(data.items) ? data.items : [];
-			if (addedList.length > 0) {
-				let count = 0;
-				for (const d of addedList) {
-					const existing = findMatchingExistingLink(d as Record<string, unknown>, enlaces.value);
-					if (existing) {
-						const merged = createEnlaceFromRaw(d as Record<string, unknown>, existing);
-						Object.assign(existing, merged);
-						count++;
-					} else {
-						const newItem = createEnlaceFromRaw(d as Record<string, unknown>);
-						enlaces.value.unshift(newItem);
-						urlCache[newItem.url] = newItem;
-						count++;
+			const data = await res.json().catch(() => ({}));
+
+			if (Array.isArray(data.failed)) {
+				for (const f of data.failed) {
+					if (f && typeof f === 'object' && f.url) {
+						failed.push({
+							url: String(f.url),
+							reason: String(f.reason || 'URL inválida o rechazada por el servidor'),
+						});
 					}
 				}
-				return count;
 			}
-			return 0;
+
+			if (!res.ok) {
+				const errDetail =
+					typeof data?.detail === 'string' && data.detail
+						? data.detail
+						: `Error del servidor (HTTP ${res.status})`;
+				if (failed.length === 0) {
+					failed.push({ url: validUrls[0], reason: errDetail });
+				}
+				return { count: 0, created, updated, failed, serverError: errDetail };
+			}
+
+			const upsertLocalLink = (raw: Record<string, unknown>, isCreatedHint: boolean): boolean => {
+				const existing = findMatchingExistingLink(raw, enlaces.value);
+				if (existing) {
+					const merged = createEnlaceFromRaw(raw, existing);
+					Object.assign(existing, merged);
+					urlCache[existing.url] = existing;
+					return false;
+				}
+				const newItem = createEnlaceFromRaw(raw);
+				enlaces.value.unshift(newItem);
+				urlCache[newItem.url] = newItem;
+				return isCreatedHint;
+			};
+
+			const hasSplitLists = Array.isArray(data.created) || Array.isArray(data.updated);
+			if (hasSplitLists) {
+				const rawCreated = Array.isArray(data.created) ? data.created : [];
+				const rawUpdated = Array.isArray(data.updated) ? data.updated : [];
+
+				for (const d of rawCreated) {
+					const rec = d as Record<string, unknown>;
+					upsertLocalLink(rec, true);
+					created.push({
+						id: Number(rec.id || 0),
+						url: String(rec.url || ''),
+						title: String(rec.title || rec.url || ''),
+						enrichmentWarning: rec.enrichment_warning ? String(rec.enrichment_warning) : undefined,
+					});
+				}
+				for (const d of rawUpdated) {
+					const rec = d as Record<string, unknown>;
+					upsertLocalLink(rec, false);
+					const rawChanges = Array.isArray(rec.changes) ? rec.changes.map(String) : ['actualizado'];
+					updated.push({
+						id: Number(rec.id || 0),
+						url: String(rec.url || ''),
+						title: String(rec.title || rec.url || ''),
+						changes: rawChanges,
+						reactivated: Boolean(rec.reactivated),
+						enrichmentWarning: rec.enrichment_warning ? String(rec.enrichment_warning) : undefined,
+					});
+				}
+			} else {
+				// Compatibilidad con respuestas antiguas que solo incluyen `added`
+				const addedList = Array.isArray(data.added) ? data.added : Array.isArray(data.items) ? data.items : [];
+				for (const d of addedList) {
+					const rec = d as Record<string, unknown>;
+					const wasNew = upsertLocalLink(rec, true);
+					if (wasNew) {
+						created.push({
+							id: Number(rec.id || 0),
+							url: String(rec.url || ''),
+							title: String(rec.title || rec.url || ''),
+						});
+					} else {
+						updated.push({
+							id: Number(rec.id || 0),
+							url: String(rec.url || ''),
+							title: String(rec.title || rec.url || ''),
+							changes: ['actualizado'],
+						});
+					}
+				}
+			}
+
+			return { count: created.length + updated.length, created, updated, failed };
 		} catch (err) {
 			console.error('submitLinksToBackend error:', err);
-			return 0;
+			const msg = err instanceof Error ? err.message : 'Error de conexión con el servidor';
+			failed.push({ url: validUrls.join(', '), reason: msg });
+			return { count: 0, created, updated, failed, serverError: msg };
 		}
 	};
 
 	const submitManualLinks = async () => {
 		isSubmitting.value = true;
-		const count = await submitLinksToBackend(newLinksText.value);
+		addReport.value = { created: [], updated: [], failed: [] };
+		const result = await submitLinksToBackend(newLinksText.value, {
+			allowBareDomains: true,
+			trackInvalidLines: true,
+		});
 		isSubmitting.value = false;
-		if (count > 0) {
+
+		const report: AddLinksReport = {
+			created: result.created,
+			updated: result.updated,
+			failed: result.failed,
+		};
+		addReport.value = report;
+
+		const summary = formatAddReportSummary(report);
+
+		if (result.failed.length > 0) {
+			// Conservar solo las líneas fallidas para que el usuario pueda corregirlas sin reenviar las exitosas
+			newLinksText.value = result.failed.map((f) => f.url).join('\n');
+			showAddPanel.value = true;
+			addFeedbackSuccess.value = false;
+			addFeedback.value = summary || result.serverError || 'Algunos enlaces fallaron al guardarse.';
+			showToast(addFeedback.value, result.count > 0 ? 'warning' : 'error', 6500);
+			return;
+		}
+
+		if (result.count > 0) {
 			newLinksText.value = '';
 			showAddPanel.value = false;
 			addFeedbackSuccess.value = true;
-			addFeedback.value = `¡Joyita! Se procesaron ${count} enlace(s).`;
-			showToast(`¡Joyita! Se agregaron ${count} enlace(s)`, 'success');
+			addFeedback.value = summary;
+			const allUnchanged =
+				result.created.length === 0 &&
+				result.updated.length > 0 &&
+				result.updated.every((u) => u.changes.every((c) => c.toLowerCase().includes('sin cambios')));
+			const toastKind = allUnchanged ? 'info' : 'success';
+			const duration = result.updated.length > 0 || result.created.length > 1 ? 6000 : 4000;
+			showToast(summary, toastKind, duration);
 		} else {
 			addFeedbackSuccess.value = false;
-			addFeedback.value = 'No se agregaron enlaces nuevos (URLs inválidas o repetidas).';
+			addFeedback.value = 'Ingresá al menos una URL válida para guardar.';
 		}
 	};
 
@@ -1304,9 +1507,22 @@ export function useLinks() {
 			}
 
 			if (text) {
-				const count = await submitLinksToBackend(text, { allowBareDomains: false });
-				if (count > 0) {
-					showToast(`¡Joyita! ${count} enlace(s) agregado(s) desde el portapapeles`, 'success');
+				const result = await submitLinksToBackend(text, { allowBareDomains: false });
+				if (result.count > 0 || result.failed.length > 0) {
+					const summary = formatAddReportSummary({
+						created: result.created,
+						updated: result.updated,
+						failed: result.failed,
+					});
+					const kind =
+						result.failed.length > 0
+							? result.count > 0
+								? 'warning'
+								: 'error'
+							: result.created.length === 0
+								? 'info'
+								: 'success';
+					showToast(summary, kind, 5500);
 					return;
 				}
 				const extracted = extractUrlsFromText(text, { allowBareDomains: false });
@@ -1653,6 +1869,7 @@ export function useLinks() {
 		newLinksText,
 		addFeedback,
 		addFeedbackSuccess,
+		addReport,
 		isPasting,
 		isSubmitting,
 		isLoading,

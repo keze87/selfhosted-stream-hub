@@ -835,4 +835,82 @@ describe('useLinks composable', () => {
 		expect(filteredEnlaces.value).toEqual([]);
 		expect(hiddenCount.value).toBe(3);
 	});
+
+	it('informa explícitamente qué links se agregaron, cuáles se actualizaron y cuáles fallaron en submitManualLinks', async () => {
+		(globalThis.fetch as any).mockImplementation((url: string, opts?: any) => {
+			if (url.includes('/links') && opts?.method === 'POST') {
+				const body = JSON.parse(opts.body);
+				expect(body.urls).toEqual([
+					'https://www.youtube.com/watch?v=nuevo000001',
+					'https://youtu.be/existe00001?t=90',
+				]);
+				return Promise.resolve({
+					ok: true,
+					json: () =>
+						Promise.resolve({
+							success: true,
+							count: 2,
+							added: [
+								{
+									id: 1,
+									url: 'https://www.youtube.com/watch?v=nuevo000001',
+									title: 'Video Recién Agregado',
+								},
+								{
+									id: 2,
+									url: 'https://youtu.be/existe00001?t=90',
+									title: 'Video Existente',
+									timestamp_sec: 90,
+									changes: ['timestamp (0:00 → 1:30)'],
+								},
+							],
+							created: [
+								{
+									id: 1,
+									url: 'https://www.youtube.com/watch?v=nuevo000001',
+									title: 'Video Recién Agregado',
+								},
+							],
+							updated: [
+								{
+									id: 2,
+									url: 'https://youtu.be/existe00001?t=90',
+									title: 'Video Existente',
+									timestamp_sec: 90,
+									changes: ['timestamp (0:00 → 1:30)'],
+								},
+							],
+							failed: [],
+						}),
+				});
+			}
+			return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+		});
+
+		const { newLinksText, showAddPanel, submitManualLinks, addReport, toastMsg } = useLinks();
+		showAddPanel.value = true;
+		newLinksText.value = [
+			'https://www.youtube.com/watch?v=nuevo000001',
+			'https://youtu.be/existe00001?t=90',
+			'ftp://archivo.local/no-soportado',
+			'esto no es una url',
+		].join('\n');
+
+		await submitManualLinks();
+
+		// Como hubo líneas fallidas, el panel permanece abierto y conserva solo las líneas fallidas para corregir
+		expect(showAddPanel.value).toBe(true);
+		expect(newLinksText.value).toContain('ftp://archivo.local/no-soportado');
+		expect(newLinksText.value).not.toContain('nuevo000001');
+
+		expect(addReport.value.created).toHaveLength(1);
+		expect(addReport.value.created[0].title).toBe('Video Recién Agregado');
+		expect(addReport.value.updated).toHaveLength(1);
+		expect(addReport.value.updated[0].changes).toContain('timestamp (0:00 → 1:30)');
+		expect(addReport.value.failed).toHaveLength(2);
+		expect(addReport.value.failed[0].reason).toMatch(/ftp/i);
+		expect(toastMsg.value).toContain('Agregados (1)');
+		expect(toastMsg.value).toContain('Actualizados (1)');
+		expect(toastMsg.value).toContain('Fallidos (2)');
+	});
 });

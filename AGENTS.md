@@ -22,13 +22,13 @@
 Self-hosted streaming & IPTV link manager with dynamic M3U export and background metadata/thumbnail enrichment.
 
 - **Backend** (`main.py`, `db.py`):
-  - FastAPI + Uvicorn serving REST endpoints, M3U playlists, and static frontend (`dist/`).
-  - Default port: `17292` (overridable via `LINKS_PORT` / `PORT` or `links.json`).
-  - Config: `~/.config/carpincho/links.json` (Windows: `%APPDATA%\carpincho\links.json`), override via `CARPINCHO_CONFIG_DIR`.
-  - Persistence: SQLite at `~/.local/share/carpincho/links.db` (Windows: `%LOCALAPPDATA%\carpincho\links.db`), override via `CARPINCHO_DATA_DIR` / `LINKS_DB_PATH`.
+    - FastAPI + Uvicorn serving REST endpoints, M3U playlists, and static frontend (`dist/`).
+    - Default port: `17292` (overridable via `LINKS_PORT` / `PORT` or `links.json`).
+    - Config: `~/.config/carpincho/links.json` (Windows: `%APPDATA%\carpincho\links.json`), override via `CARPINCHO_CONFIG_DIR`.
+    - Persistence: SQLite at `~/.local/share/carpincho/links.db` (Windows: `%LOCALAPPDATA%\carpincho\links.db`), override via `CARPINCHO_DATA_DIR` / `LINKS_DB_PATH`.
 - **Frontend** (`src/`):
-  - Vue 3 (Composition API) + TypeScript + Vite (dev port `17293`) + Tailwind CSS v4.
-  - Composables (`useLinks.ts`, `usePlayer.ts`) managing link filtering, Shorts separation, YouTube player, and progress sync.
+    - Vue 3 (Composition API) + TypeScript + Vite (dev port `17293`) + Tailwind CSS v4.
+    - Composables (`useLinks.ts`, `usePlayer.ts`) managing link filtering, Shorts separation, YouTube player, and progress sync.
 
 ---
 
@@ -37,17 +37,17 @@ Self-hosted streaming & IPTV link manager with dynamic M3U export and background
 Whenever changes are made to Python backend or frontend code, **always** execute the complete quality suite before finalizing:
 
 1. **Formatting**:
-   - Python: `ruff format .`
-   - Frontend: `npm run format`
+    - Python: `ruff format .`
+    - Frontend: `npm run format`
 2. **Linting**:
-   - Python: `ruff check .`
-   - Frontend: `npm run lint`
+    - Python: `ruff check .`
+    - Frontend: `npm run lint`
 3. **Compilation & Build**:
-   - Python: `python3 -m compileall -q main.py db.py tests`
-   - Frontend: `npm run build`
+    - Python: `python3 -m compileall -q main.py db.py tests`
+    - Frontend: `npm run build`
 4. **Testing**:
-   - Python: `pytest`
-   - Frontend: `npm test`
+    - Python: `pytest`
+    - Frontend: `npm test`
 
 ### Force TDD
 
