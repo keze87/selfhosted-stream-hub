@@ -1,0 +1,19 @@
+# Qué hace: Unidad systemd de usuario para levantar el servidor de Los Links del Carpincho en segundo plano.
+# Cómo se usa:
+#   1) Copiar a ~/.config/systemd/user/links-server.service (sin .example) y ajustar WorkingDirectory.
+#   2) Ejecutar: systemctl --user daemon-reload && systemctl --user enable --now links-server.service
+
+[Unit]
+Description=Carpincho Links Server
+After=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/selfhosted-stream-hub
+Environment=LINKS_HOST=::
+ExecStart=/usr/bin/python3 main.py
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
