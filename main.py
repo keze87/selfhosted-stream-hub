@@ -890,9 +890,24 @@ async def serve_static_root(filename: str):
 	raise HTTPException(status_code=404, detail="Not found")
 
 
+def _create_dual_stack_socket(port: int) -> socket.socket:
+	sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+	sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+	sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+	sock.bind(("::", port))
+	sock.listen(2048)
+	sock.setblocking(False)
+	return sock
+
+
 def main():
 	print(f"🦫 ¡Arrancando el servidor de Los Links del Carpincho en http://{HOST}:{PORT}! Joyita.")
-	uvicorn.run(app, host=HOST, port=PORT, reload=False)
+	if HOST == "::":
+		sock = _create_dual_stack_socket(PORT)
+		config = uvicorn.Config(app, host=HOST, port=PORT, reload=False)
+		uvicorn.Server(config).run(sockets=[sock])
+	else:
+		uvicorn.run(app, host=HOST, port=PORT, reload=False)
 
 
 if __name__ == "__main__":
